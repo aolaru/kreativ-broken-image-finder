@@ -2,9 +2,9 @@
 Contributors: anolaru
 Tags: broken images, image scanner, custom fields, media library, 404
 Requires at least: 5.0
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.3.1
+Stable tag: 1.3.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -84,11 +84,14 @@ The scan runs only when manually triggered from the admin dashboard and does not
 
 == Screenshots ==
 
-1. Run a scan and configure featured-image and ignore rules.
-2. Review broken image findings from post content and excerpts.
-3. Filter findings to custom fields, including the exact field name.
+1. Review the image findings report and its source, status, and repair actions.
+2. Filter findings to custom fields, including the exact field name.
+3. Generate a local featured-image repair preview in the post editor.
 
 == Upgrade Notice ==
+
+= 1.3.2 =
+Prevents blank local title-card previews when the server cannot render the bundled font, and is tested with WordPress 7.2.
 
 = 1.3.1 =
 Adds preview-first featured-image repair with local and optional AI-generated images, and improves scan guidance.
@@ -97,6 +100,11 @@ Adds preview-first featured-image repair with local and optional AI-generated im
 Adds expanded image detection, Media Library file checks, ignore rules, single-item recheck actions, and CSV export.
 
 == Changelog ==
+
+= 1.3.2 =
+* Check actual FreeType font support before generating a local title-card preview.
+* Report text-rendering failures instead of saving a blank preview.
+* Tested with WordPress 7.2.
 
 = 1.3.1 =
 * Added a Feature Image Repair box to supported post editors.

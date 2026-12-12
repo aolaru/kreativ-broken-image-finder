@@ -55,15 +55,36 @@ namespace {
 	assert_feature( 'kbif_invalid_image_data' === call_feature( 'create_feature_image_attachment', 'image bytes', 1, 'Title' )->code, 'Non-image bytes must be rejected.' );
 	$settings = array( 'feature_template_primary_color' => '#102A43', 'feature_template_accent_color' => '#00A6A6', 'feature_template_label' => 'Example' );
 	$post = (object) array( 'post_title' => 'Typography and Creative Design', 'post_excerpt' => 'A short introduction to the article.' );
+	$font = dirname( __DIR__ ) . '/assets/fonts/Lato-Regular.ttf';
+	assert_feature( ! call_feature( 'feature_template_font_usable', __FILE__ ), 'A readable non-font file must not pass the font check.' );
+	if ( ! call_feature( 'feature_template_font_usable', $font ) ) {
+		$settings['feature_image_size'] = '1024x1024';
+		$error = call_feature( 'render_feature_template_png', $post, $settings );
+		assert_feature( is_wp_error( $error ) && 'kbif_missing_gd' === $error->code, 'Unusable FreeType must return an error instead of a blank PNG.' );
+		echo "Featured-image provider and missing-FreeType tests passed.\n";
+		exit( 0 );
+	}
+	$test_image = imagecreatetruecolor( 100, 100 );
+	assert_feature( ! call_feature( 'draw_feature_template_text', $test_image, 12, 0, 20, 0, __FILE__, 'Test' ), 'A font drawing failure must be reported.' );
 	foreach ( array( '1024x1024', '1536x1024', '1024x1536' ) as $size ) {
 		$settings['feature_image_size'] = $size;
 		$bytes = call_feature( 'render_feature_template_png', $post, $settings );
 		assert_feature( ! is_wp_error( $bytes ), 'Local image generation must succeed with GD and FreeType.' );
 		$info = getimagesizefromstring( $bytes );
 		assert_feature( $info && 'image/png' === $info['mime'] && $size === $info[0] . 'x' . $info[1], 'Generated PNG dimensions must match the selected size.' );
+		$image = imagecreatefromstring( $bytes );
+		$light_pixels = 0;
+		for ( $y = (int) ( $info[1] * 0.23 ); $y < (int) ( $info[1] * 0.38 ); $y += 2 ) {
+			for ( $x = 0; $x < $info[0]; $x += 2 ) {
+				$pixel = imagecolorat( $image, $x, $y );
+				if ( ( ( $pixel >> 16 ) & 255 ) > 200 && ( ( $pixel >> 8 ) & 255 ) > 200 && ( $pixel & 255 ) > 200 ) {
+					++$light_pixels;
+				}
+			}
+		}
+		assert_feature( $light_pixels > 20, 'The rendered title must contain visible light text.' );
 	}
 	assert_feature( 'Café' === call_feature( 'get_feature_template_text', 'Café extra', 4 ), 'Unicode text must not be stripped or cut mid-character.' );
-	$font = dirname( __DIR__ ) . '/assets/fonts/Lato-Regular.ttf';
 	$long_title = str_repeat( 'WordPress ', 20 ) . str_repeat( 'x', 80 ) . ' Café';
 	$lines = call_feature( 'wrap_feature_text_pixels', $long_title, 32, $font, 500 );
 	assert_feature( preg_replace( '/\s+/', '', implode( '', $lines ) ) === preg_replace( '/\s+/', '', $long_title ), 'Wrapping must preserve the text.' );

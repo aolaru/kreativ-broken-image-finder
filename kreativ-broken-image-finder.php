@@ -3,7 +3,7 @@
  * Plugin Name:       Kreativ Broken Image Finder
  * Plugin URI:        https://kreativwp.com/plugins/kreativ-broken-image-finder/
  * Description:       Scan your site for broken images, then create preview-first repairs for missing or broken featured images.
- * Version:           1.3.1
+ * Version:           1.3.2
  * Author:            Andrei Olaru
  * Author URI:        https://kreativwp.com/
  * Text Domain:       kreativ-broken-image-finder
@@ -21,7 +21,7 @@ if ( ! class_exists( 'Kreativ_Broken_Image_Finder' ) ) :
 
 class Kreativ_Broken_Image_Finder {
 
-	const VERSION         = '1.3.1';
+	const VERSION         = '1.3.2';
 	const OPTION_RESULTS  = 'kbif_last_scan_results';
 	const OPTION_STATS    = 'kbif_last_scan_stats';
 	const OPTION_QUEUE    = 'kbif_scan_queue';
@@ -1399,7 +1399,7 @@ class Kreativ_Broken_Image_Finder {
 	/** Render a local, readable title card without sending post data anywhere. */
 	private function render_feature_template_png( $post, $settings ) {
 		$font = __DIR__ . '/assets/fonts/Lato-Regular.ttf';
-		if ( ! function_exists( 'imagecreatetruecolor' ) || ! function_exists( 'imagepng' ) || ! function_exists( 'imagettftext' ) || ! is_readable( $font ) ) {
+		if ( ! function_exists( 'imagecreatetruecolor' ) || ! function_exists( 'imagepng' ) || ! function_exists( 'imagettftext' ) || ! function_exists( 'imagettfbbox' ) || ! $this->feature_template_font_usable( $font ) ) {
 			return new WP_Error( 'kbif_missing_gd', __( 'Local title cards require PHP GD with PNG and FreeType support and the bundled font.', 'kreativ-broken-image-finder' ) );
 		}
 		$size = $this->get_feature_template_dimensions( $settings['feature_image_size'] );
@@ -1423,7 +1423,9 @@ class Kreativ_Broken_Image_Finder {
 		imagefilledrectangle( $image, $margin, (int) ( $height * 0.18 ), $margin + (int) ( $width * 0.13 ), (int) ( $height * 0.18 ) + 7, $highlight );
 		$label = $this->get_feature_template_text( ! empty( $settings['feature_template_label'] ) ? $settings['feature_template_label'] : get_bloginfo( 'name' ), 60 );
 		$label_lines = $this->wrap_feature_text_pixels( $label, 22, $font, $width - 2 * $margin );
-		imagettftext( $image, 22, 0, $margin, (int) ( $height * 0.14 ), $white, $font, $label_lines[0] ?? '' );
+		if ( ! empty( $label_lines[0] ) && ! $this->draw_feature_template_text( $image, 22, $margin, (int) ( $height * 0.14 ), $white, $font, $label_lines[0] ) ) {
+			return new WP_Error( 'kbif_font_render_failed', __( 'Could not render text on the local title card. Check the server\'s GD and FreeType support.', 'kreativ-broken-image-finder' ) );
+		}
 		$title = $this->get_feature_template_text( $post->post_title, 140 );
 		$title = $title ? $title : __( 'Untitled post', 'kreativ-broken-image-finder' );
 		$font_size = 64;
@@ -1450,13 +1452,17 @@ class Kreativ_Broken_Image_Finder {
 		$line_height = (int) ( $font_size * 1.75 );
 		$baseline = (int) ( $height * 0.34 );
 		foreach ( $lines as $index => $line ) {
-			imagettftext( $image, $font_size, 0, $margin, $baseline + $index * $line_height, $white, $font, $line );
+			if ( ! $this->draw_feature_template_text( $image, $font_size, $margin, $baseline + $index * $line_height, $white, $font, $line ) ) {
+				return new WP_Error( 'kbif_font_render_failed', __( 'Could not render text on the local title card. Check the server\'s GD and FreeType support.', 'kreativ-broken-image-finder' ) );
+			}
 		}
 		$excerpt = has_excerpt( $post ) ? $this->get_feature_template_text( $post->post_excerpt, 180 ) : '';
 		$excerpt_y = $baseline + count( $lines ) * $line_height + 35;
 		if ( $excerpt && $excerpt_y + 90 < $height - $margin ) {
 			foreach ( array_slice( $this->wrap_feature_text_pixels( $excerpt, 24, $font, $width - 2 * $margin ), 0, 2 ) as $index => $line ) {
-				imagettftext( $image, 24, 0, $margin, $excerpt_y + 42 * $index, $white, $font, $line );
+				if ( ! $this->draw_feature_template_text( $image, 24, $margin, $excerpt_y + 42 * $index, $white, $font, $line ) ) {
+					return new WP_Error( 'kbif_font_render_failed', __( 'Could not render text on the local title card. Check the server\'s GD and FreeType support.', 'kreativ-broken-image-finder' ) );
+				}
 			}
 		}
 		imagefilledrectangle( $image, $margin, $height - $margin, $width - $margin, $height - $margin + 3, $highlight );
@@ -1467,6 +1473,21 @@ class Kreativ_Broken_Image_Finder {
 			imagedestroy( $image );
 		}
 		return $ok ? $bytes : new WP_Error( 'kbif_image_creation_failed', __( 'Could not encode the local title card.', 'kreativ-broken-image-finder' ) );
+	}
+
+	/** Check actual font support; some GD builds report FreeType but cannot use it. */
+	private function feature_template_font_usable( $font ) {
+		if ( ! is_readable( $font ) || ! function_exists( 'imagettfbbox' ) ) {
+			return false;
+		}
+		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- GD emits warnings for unusable fonts or missing FreeType.
+		return false !== @imagettfbbox( 22, 0, $font, 'Test' );
+	}
+
+	/** Return failure rather than saving a card with missing text. */
+	private function draw_feature_template_text( $image, $size, $x, $y, $color, $font, $text ) {
+		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Convert GD warnings into an actionable error.
+		return false !== @imagettftext( $image, $size, 0, $x, $y, $color, $font, $text );
 	}
 
 	/** Wrap by measured font width, including long words and multibyte characters. */
