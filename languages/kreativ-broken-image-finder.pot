@@ -8,16 +8,16 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-12T20:47:16+00:00\n"
-"Project-Id-Version: Kreativ Broken Image Finder 1.3.2\n"
+"POT-Creation-Date: 2026-12-20T19:47:40+00:00\n"
+"Project-Id-Version: Kreativ Broken Image Finder 1.3.3\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/kreativ-broken-image-finder\n"
 "X-Domain: kreativ-broken-image-finder\n"
 "X-Generator: WP-CLI 3.0.1\n"
 
 #. Plugin Name of the plugin
 #: kreativ-broken-image-finder.php:3
-#: kreativ-broken-image-finder.php:74
-#: kreativ-broken-image-finder.php:2295
+#: kreativ-broken-image-finder.php:65
+#: kreativ-broken-image-finder.php:2247
 msgid "Kreativ Broken Image Finder"
 msgstr ""
 
@@ -41,538 +41,580 @@ msgstr ""
 msgid "https://kreativwp.com/"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:75
+#: kreativ-broken-image-finder.php:66
 msgid "Broken Image Finder"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:125
+#: kreativ-broken-image-finder.php:116
 msgid "You are not allowed to manage these settings."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:184
+#: kreativ-broken-image-finder.php:175
 msgid "You are not allowed to export these results."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:240
+#: kreativ-broken-image-finder.php:242
 msgid "You are not allowed to recheck these results."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:275
+#: kreativ-broken-image-finder.php:266
 msgid "You are not allowed to ignore these results."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:333
+#: kreativ-broken-image-finder.php:326
 msgid "Permission denied."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:397
-msgid "Invalid request."
-msgstr ""
-
-#: kreativ-broken-image-finder.php:411
+#: kreativ-broken-image-finder.php:353
 msgid "Feature Image Repair"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:441
+#: kreativ-broken-image-finder.php:383
 msgid "Create a local title-card preview to repair or add a featured image. No AI or API key is used."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:441
+#: kreativ-broken-image-finder.php:383
 msgid "Create an AI artwork preview to repair or replace the featured image."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:442
-msgid "Previews are stored in the Media Library and may be publicly accessible. Only published posts can be used."
+#: kreativ-broken-image-finder.php:384
+msgid "Previews may be publicly accessible. Discarding or regenerating keeps the old file in the Media Library so other uses are not broken. Only published posts can be used."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:444
+#: kreativ-broken-image-finder.php:386
 msgid "Generating sends the post title, excerpt and up to 900 characters of content to the selected AI provider and may incur charges."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:446
+#: kreativ-broken-image-finder.php:388
 msgid "Regenerate Preview"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:446
+#: kreativ-broken-image-finder.php:388
 msgid "Generate Template Preview"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:446
+#: kreativ-broken-image-finder.php:388
 msgid "Generate AI Preview"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:448
+#: kreativ-broken-image-finder.php:390
 msgid "Pending preview"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:463
+#: kreativ-broken-image-finder.php:405
 msgid "Accept Preview"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:464
+#: kreativ-broken-image-finder.php:406
 msgid "Discard Preview"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:468
+#: kreativ-broken-image-finder.php:410
 msgid "Last AI prompt:"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:497
-#: kreativ-broken-image-finder.php:512
-#: kreativ-broken-image-finder.php:536
+#: kreativ-broken-image-finder.php:440
+#: kreativ-broken-image-finder.php:455
+#: kreativ-broken-image-finder.php:489
 msgid "You are not allowed to edit this post."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:501
+#: kreativ-broken-image-finder.php:444
 msgid "Preview image generated. Review it before accepting."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:519
+#: kreativ-broken-image-finder.php:462
 msgid "There is no pending preview to accept."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:525
+#: kreativ-broken-image-finder.php:467
+msgid "Featured image set, but the report could not be refreshed. Please recheck."
+msgstr ""
+
+#: kreativ-broken-image-finder.php:471
 msgid "Preview accepted and set as featured image."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:542
+#: kreativ-broken-image-finder.php:495
 msgid "There is no pending preview to discard."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:547
+#: kreativ-broken-image-finder.php:498
 msgid "Pending preview discarded."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:559
+#: kreativ-broken-image-finder.php:510
 msgid "Post not found."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:562
+#: kreativ-broken-image-finder.php:513
 msgid "Only publicly published posts without a password can have a generated preview."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:565
+#: kreativ-broken-image-finder.php:516
 msgid "This post type does not support featured-image repair."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:571
+#: kreativ-broken-image-finder.php:522
 msgid "Feature image generation is already in progress for this post. Please wait before trying again."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:706
+#: kreativ-broken-image-finder.php:539
+msgid "The image is in the Media Library but could not be saved as the pending preview."
+msgstr ""
+
+#. translators: %d: media attachment ID.
+#: kreativ-broken-image-finder.php:636
+#, php-format
+msgid "Cannot resolve featured image attachment #%d."
+msgstr ""
+
+#: kreativ-broken-image-finder.php:671
 msgid "No featured image set"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:863
+#: kreativ-broken-image-finder.php:837
 msgid "Original file is missing"
 msgstr ""
 
+#: kreativ-broken-image-finder.php:847
+msgid "Unscaled original file is missing"
+msgstr ""
+
 #. translators: %s: image size name.
-#: kreativ-broken-image-finder.php:882
+#: kreativ-broken-image-finder.php:867
 #, php-format
 msgid "Generated image size \"%s\" is missing"
 msgstr ""
 
+#: kreativ-broken-image-finder.php:1154
+msgid "The server returned an empty response or an HTML page instead of an image."
+msgstr ""
+
 #. translators: %d: HTTP status code.
-#: kreativ-broken-image-finder.php:1133
+#: kreativ-broken-image-finder.php:1159
 #, php-format
 msgid "HTTP status %d"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:1311
+#: kreativ-broken-image-finder.php:1185
+msgid "Could not save the report. Your previous report is unchanged."
+msgstr ""
+
+#: kreativ-broken-image-finder.php:1199
+msgid "A scan step is already running. Please wait and try again."
+msgstr ""
+
+#: kreativ-broken-image-finder.php:1231
+msgid "The scan changed or this batch was already processed. Start a new scan."
+msgstr ""
+
+#: kreativ-broken-image-finder.php:1243
+msgid "Invalid or incomplete scan."
+msgstr ""
+
+#: kreativ-broken-image-finder.php:1247
+msgid "The number of items changed. Please run the scan again."
+msgstr ""
+
+#: kreativ-broken-image-finder.php:1267
+msgid "Could not save scan progress. Your previous report is unchanged."
+msgstr ""
+
+#: kreativ-broken-image-finder.php:1321
 msgid "WordPress AI Client is unavailable. Use WordPress 7.0 or install a compatible AI Client."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:1327
+#: kreativ-broken-image-finder.php:1337
 msgid "Configure a WordPress AI provider that supports image generation."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:1334
+#: kreativ-broken-image-finder.php:1344
 msgid "The AI provider did not return an inline image."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:1337
+#: kreativ-broken-image-finder.php:1347
 msgid "Could not decode image data returned by the AI provider."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:1352
+#: kreativ-broken-image-finder.php:1362
 msgid "The generated file is not a supported image or exceeds the image limits."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:1363
+#: kreativ-broken-image-finder.php:1373
 msgid "The generated image could not be decoded."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:1403
+#: kreativ-broken-image-finder.php:1413
 msgid "Local title cards require PHP GD with PNG and FreeType support and the bundled font."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:1410
+#: kreativ-broken-image-finder.php:1420
 msgid "Could not create the local title card."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:1427
-#: kreativ-broken-image-finder.php:1456
-#: kreativ-broken-image-finder.php:1464
+#: kreativ-broken-image-finder.php:1437
+#: kreativ-broken-image-finder.php:1466
+#: kreativ-broken-image-finder.php:1474
 msgid "Could not render text on the local title card. Check the server's GD and FreeType support."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:1430
+#: kreativ-broken-image-finder.php:1440
 msgid "Untitled post"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:1475
+#: kreativ-broken-image-finder.php:1485
 msgid "Could not encode the local title card."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:1576
+#: kreativ-broken-image-finder.php:1578
 msgid "Missing post ID."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2066
+#: kreativ-broken-image-finder.php:2012
 msgid "No featured image"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2068
+#: kreativ-broken-image-finder.php:2014
 msgid "Missing local file"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2070
+#: kreativ-broken-image-finder.php:2016
 msgid "URL reported missing"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2072
+#: kreativ-broken-image-finder.php:2018
 msgid "Needs verification"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2078
+#: kreativ-broken-image-finder.php:2024
 msgid "Featured image"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2082
+#: kreativ-broken-image-finder.php:2028
 msgid "Missing featured image"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2086
+#: kreativ-broken-image-finder.php:2032
 msgid "Media Library file"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2090
+#: kreativ-broken-image-finder.php:2036
 msgid "Excerpt"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2094
+#: kreativ-broken-image-finder.php:2040
 msgid "Custom field"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2097
+#: kreativ-broken-image-finder.php:2043
 msgid "Content"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2297
-msgid "Scan your posts, pages, custom post types and Media Library image files. The scan runs in the background in small chunks to avoid timeouts."
+#: kreativ-broken-image-finder.php:2249
+msgid "Keep this tab open while the scan runs. The previous report stays available until the new scan finishes."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2299
+#: kreativ-broken-image-finder.php:2251
 msgid "How to scan and fix findings"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2301
+#: kreativ-broken-image-finder.php:2253
 msgid "Choose your featured-image rule below, then run a full scan. Large sites can take longer; keep this page open until the scan finishes."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2302
+#: kreativ-broken-image-finder.php:2254
 msgid "Review the source and field. A 404 or 410 means the server reported the URL missing; other errors can be temporary or caused by access restrictions."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2303
+#: kreativ-broken-image-finder.php:2255
 msgid "Open the affected item to repair the image. For custom fields, find the named field in its editor or field plugin. Recheck the item after saving."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2305
+#: kreativ-broken-image-finder.php:2257
 msgid "Scanning does not change your content. Only published items in public post types and image attachments are scanned; images generated solely by themes or external services may not be included."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2310
+#: kreativ-broken-image-finder.php:2262
 msgid "Scan completed. See the summary and report below."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2316
+#: kreativ-broken-image-finder.php:2268
 msgid "Settings saved."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2322
+#: kreativ-broken-image-finder.php:2274
 msgid "Item rechecked and report updated."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2328
+#: kreativ-broken-image-finder.php:2280
 msgid "Ignore rule added and matching results removed."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2334
+#: kreativ-broken-image-finder.php:2286
 msgid "Run Full Scan"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2345
+#: kreativ-broken-image-finder.php:2297
 msgid "Scan Settings"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2353
+#: kreativ-broken-image-finder.php:2305
 msgid "Missing featured image rule"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2358
+#: kreativ-broken-image-finder.php:2310
 msgid "Report missing featured images for all scanned post types"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2363
+#: kreativ-broken-image-finder.php:2315
 msgid "Do not report missing featured images"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2368
+#: kreativ-broken-image-finder.php:2320
 msgid "Report missing featured images only for selected post types"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2374
+#: kreativ-broken-image-finder.php:2326
 msgid "Post types for missing featured image reporting"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2384
+#: kreativ-broken-image-finder.php:2336
 msgid "These selections apply only when \"selected post types\" is chosen above."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2388
+#: kreativ-broken-image-finder.php:2340
 msgid "Ignored image URLs"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2391
+#: kreativ-broken-image-finder.php:2343
 msgid "One URL per line. Matching image URLs are skipped in future scans and hidden from the saved report."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2395
+#: kreativ-broken-image-finder.php:2347
 msgid "Ignored domains"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2398
+#: kreativ-broken-image-finder.php:2350
 msgid "One domain per line, such as cdn.example.com. The scanner skips image URLs from these domains."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2402
+#: kreativ-broken-image-finder.php:2354
 msgid "Ignored post or attachment IDs"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2405
+#: kreativ-broken-image-finder.php:2357
 msgid "One ID per line. Matching posts or media attachments are skipped."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2409
+#: kreativ-broken-image-finder.php:2361
 msgid "Featured-image repair mode"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2412
+#: kreativ-broken-image-finder.php:2364
 msgid "Local title-card template (no AI)"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2413
+#: kreativ-broken-image-finder.php:2365
 msgid "WordPress AI Client"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2415
+#: kreativ-broken-image-finder.php:2367
 msgid "Administrators can create previews for public, unprotected posts. WordPress AI requires a configured provider with image generation support. AI requests send post title, excerpt and content to that provider and may incur charges."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2419
+#: kreativ-broken-image-finder.php:2371
 msgid "Template label and colors"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2422
+#: kreativ-broken-image-finder.php:2374
 msgid "Primary"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2423
+#: kreativ-broken-image-finder.php:2375
 msgid "Accent"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2424
+#: kreativ-broken-image-finder.php:2376
 msgid "Template mode creates a PNG locally using PHP GD with FreeType. It uses the post title and optional excerpt. Leave the label blank to use the site name."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2428
+#: kreativ-broken-image-finder.php:2380
 msgid "Image size"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2438
+#: kreativ-broken-image-finder.php:2390
 msgid "WordPress AI art direction"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2442
+#: kreativ-broken-image-finder.php:2394
 msgid "Visual style and optional prompt suffix for WordPress AI. These settings are ignored in local template mode."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2449
+#: kreativ-broken-image-finder.php:2401
 msgid "Save Settings"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2453
+#: kreativ-broken-image-finder.php:2405
 msgid "Last Scan Summary"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2457
+#: kreativ-broken-image-finder.php:2409
 msgid "Total items scanned"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2461
+#: kreativ-broken-image-finder.php:2413
 msgid "Images checked"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2465
+#: kreativ-broken-image-finder.php:2417
 msgid "URL issues found (including unverified)"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2478
+#: kreativ-broken-image-finder.php:2430
 msgid "URLs reported missing (404 or 410)"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2482
+#: kreativ-broken-image-finder.php:2434
 msgid "URL checks needing verification"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2486
+#: kreativ-broken-image-finder.php:2438
 msgid "Posts without featured image"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2490
+#: kreativ-broken-image-finder.php:2442
 msgid "Missing Media Library files"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2494
+#: kreativ-broken-image-finder.php:2446
 msgid "Scan time (seconds)"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2500
+#: kreativ-broken-image-finder.php:2452
 msgid "Image Findings Report"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2501
+#: kreativ-broken-image-finder.php:2453
 msgid "A missing URL is reported by its server, not independently confirmed. Needs verification includes blocked requests, timeouts and other errors: open the URL and recheck before changing content."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2508
+#: kreativ-broken-image-finder.php:2460
 msgid "All Post Types"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2522
+#: kreativ-broken-image-finder.php:2474
 msgid "All Sources"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2524
+#: kreativ-broken-image-finder.php:2476
 msgid "Content Images"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2527
+#: kreativ-broken-image-finder.php:2479
 msgid "Excerpt Images"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2530
+#: kreativ-broken-image-finder.php:2482
 msgid "Custom Field Images"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2533
+#: kreativ-broken-image-finder.php:2485
 msgid "Featured Images"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2536
+#: kreativ-broken-image-finder.php:2488
 msgid "Missing Featured Image"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2539
+#: kreativ-broken-image-finder.php:2491
 msgid "Media Library Files"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2544
+#: kreativ-broken-image-finder.php:2496
 msgid "All Status Codes"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2552
+#: kreativ-broken-image-finder.php:2504
 msgid "Apply Filters"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2568
+#: kreativ-broken-image-finder.php:2520
 msgid "Export CSV"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2572
+#: kreativ-broken-image-finder.php:2524
 msgid "No results found with current filters, or you have not run a scan yet."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2577
+#: kreativ-broken-image-finder.php:2529
 msgid "Post"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2578
+#: kreativ-broken-image-finder.php:2530
 msgid "Post type"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2579
+#: kreativ-broken-image-finder.php:2531
 msgid "Source"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2580
+#: kreativ-broken-image-finder.php:2532
 msgid "Field"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2581
+#: kreativ-broken-image-finder.php:2533
 msgid "Image URL"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2582
+#: kreativ-broken-image-finder.php:2534
 msgid "Status"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2583
+#: kreativ-broken-image-finder.php:2535
 msgid "Error"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2584
+#: kreativ-broken-image-finder.php:2536
 msgid "Finding"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2585
+#: kreativ-broken-image-finder.php:2537
 msgid "Actions"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2605
+#: kreativ-broken-image-finder.php:2557
 msgid "—"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2615
+#: kreativ-broken-image-finder.php:2567
 msgid "Repair featured image"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2622
+#: kreativ-broken-image-finder.php:2574
 msgid "Recheck"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2631
+#: kreativ-broken-image-finder.php:2583
 msgid "Ignore URL"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2641
+#: kreativ-broken-image-finder.php:2593
 msgid "Ignore Domain"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2651
+#: kreativ-broken-image-finder.php:2603
 msgid "Ignore Item"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2663
+#: kreativ-broken-image-finder.php:2615
 msgid "items"
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2695
+#: kreativ-broken-image-finder.php:2647
 msgid "Made with KREATIV — helping you keep your content fresh and healthy."
 msgstr ""
 
-#: kreativ-broken-image-finder.php:2696
+#: kreativ-broken-image-finder.php:2648
 msgid "Share your feedback on WordPress.org"
 msgstr ""

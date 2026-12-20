@@ -3,7 +3,7 @@
  * Plugin Name:       Kreativ Broken Image Finder
  * Plugin URI:        https://kreativwp.com/plugins/kreativ-broken-image-finder/
  * Description:       Scan your site for broken images, then create preview-first repairs for missing or broken featured images.
- * Version:           1.3.2
+ * Version:           1.3.3
  * Author:            Andrei Olaru
  * Author URI:        https://kreativwp.com/
  * Text Domain:       kreativ-broken-image-finder
@@ -21,7 +21,9 @@ if ( ! class_exists( 'Kreativ_Broken_Image_Finder' ) ) :
 
 class Kreativ_Broken_Image_Finder {
 
-	const VERSION         = '1.3.2';
+	const VERSION         = '1.3.3';
+	const OPTION_REPORT   = 'kbif_report';
+	const OPTION_LOCK     = 'kbif_scan_step_lock';
 	const OPTION_RESULTS  = 'kbif_last_scan_results';
 	const OPTION_STATS    = 'kbif_last_scan_stats';
 	const OPTION_QUEUE    = 'kbif_scan_queue';
@@ -32,19 +34,8 @@ class Kreativ_Broken_Image_Finder {
 	const META_LAST_PROMPT      = '_kbif_last_feature_image_prompt';
 	const META_GENERATION_STATE = '_kbif_feature_image_generation_in_progress';
 
-	/**
-	 * Per-request cache of URL checks for the active scan.
-	 *
-	 * @var array|null
-	 */
-	private $url_check_cache = null;
-
-	/**
-	 * Whether the in-memory cache needs to be flushed back to storage.
-	 *
-	 * @var bool
-	 */
-	private $url_check_cache_dirty = false;
+	/** Only full scans restore this from their staged progress. */
+	private $url_check_cache = array();
 
 	/**
 	 * Constructor.
@@ -195,7 +186,7 @@ class Kreativ_Broken_Image_Finder {
 
 		$output = fopen( 'php://output', 'w' );
 
-		fputcsv(
+		$this->write_csv_row(
 			$output,
 			array(
 				'Post ID',
@@ -212,7 +203,7 @@ class Kreativ_Broken_Image_Finder {
 		);
 
 		foreach ( $results as $row ) {
-			fputcsv(
+			$this->write_csv_row(
 				$output,
 				array(
 					isset( $row['post_id'] ) ? (int) $row['post_id'] : 0,
@@ -232,6 +223,17 @@ class Kreativ_Broken_Image_Finder {
 		exit;
 	}
 
+	/** Quote formula-like cells as text even when the spreadsheet trims whitespace. */
+	private function write_csv_row( $output, $cells ) {
+		foreach ( $cells as &$cell ) {
+			if ( is_string( $cell ) && preg_match( '/^(?:[\t\r\n]|[\s\x00-\x1f]*[=+@-])/', $cell ) ) {
+				$cell = "'" . $cell;
+			}
+		}
+		unset( $cell );
+		fputcsv( $output, $cells, ',', '"', '' );
+	}
+
 	/**
 	 * Recheck one post or media attachment and replace its saved results.
 	 */
@@ -248,21 +250,10 @@ class Kreativ_Broken_Image_Finder {
 			$this->redirect_to_admin_page( array( 'kbif_rechecked' => '0' ) );
 		}
 
-		$results = get_option( self::OPTION_RESULTS, array() );
-		$results = array_values(
-			array_filter(
-				$results,
-				function( $row ) use ( $post_id ) {
-					return empty( $row['post_id'] ) || (int) $row['post_id'] !== $post_id;
-				}
-			)
-		);
-
-		$scan_data = ( 'attachment' === $post->post_type ) ? $this->scan_media_attachment( $post_id ) : $this->scan_single_post( $post_id );
-		$results   = array_merge( $results, $scan_data['items'] );
-
-		update_option( self::OPTION_RESULTS, $results );
-		$this->sync_result_counts_to_stats( $results );
+		$saved = $this->refresh_findings_for_post( $post_id );
+		if ( is_wp_error( $saved ) ) {
+			wp_die( esc_html( $saved->get_error_message() ) );
+		}
 
 		$this->redirect_to_admin_page( array( 'kbif_rechecked' => '1' ) );
 	}
@@ -306,7 +297,7 @@ class Kreativ_Broken_Image_Finder {
 
 		update_option( self::OPTION_SETTINGS, $settings );
 
-		$results = get_option( self::OPTION_RESULTS, array() );
+		$results = $this->get_report()['results'];
 		$results = array_values(
 			array_filter(
 				$results,
@@ -319,8 +310,10 @@ class Kreativ_Broken_Image_Finder {
 			)
 		);
 
-		update_option( self::OPTION_RESULTS, $results );
-		$this->sync_result_counts_to_stats( $results );
+		$saved = $this->sync_result_counts_to_stats( $results );
+		if ( is_wp_error( $saved ) ) {
+			wp_die( esc_html( $saved->get_error_message() ) );
+		}
 
 		$this->redirect_to_admin_page( array( 'kbif_ignored' => '1' ) );
 	}
@@ -337,64 +330,13 @@ class Kreativ_Broken_Image_Finder {
 
 		$step = isset( $_POST['step'] ) ? sanitize_text_field( wp_unslash( $_POST['step'] ) ) : '';
 
-		if ( 'init' === $step ) {
-			$total = $this->reset_scan_state( 5 );
-
-			wp_send_json_success(
-				array(
-					'total' => $total,
-				)
-			);
+		$id      = isset( $_POST['scan_id'] ) ? sanitize_text_field( wp_unslash( $_POST['scan_id'] ) ) : '';
+		$pointer = isset( $_POST['pointer'] ) ? absint( $_POST['pointer'] ) : 0;
+		$result  = $this->scan_step( $step, $id, $pointer );
+		if ( is_wp_error( $result ) ) {
+			wp_send_json_error( $result->get_error_message() );
 		}
-
-		if ( 'process' === $step ) {
-			$progress = get_option( self::OPTION_PROGRESS, array() );
-			$stats    = get_option( self::OPTION_STATS, array() );
-			$total    = isset( $stats['total_posts'] ) ? intval( $stats['total_posts'] ) : 0;
-
-			if ( 0 === $total ) {
-				wp_send_json_success(
-					array(
-						'finished' => true,
-						'total'    => 0,
-						'pointer'  => 0,
-					)
-				);
-			}
-
-			$pointer    = isset( $_POST['pointer'] ) ? max( 0, intval( $_POST['pointer'] ) ) : 0;
-			$batch_size = isset( $progress['batch_size'] ) ? max( 1, intval( $progress['batch_size'] ) ) : 5;
-
-			if ( $pointer >= $total ) {
-				wp_send_json_success(
-					array(
-						'finished' => true,
-						'total'    => $total,
-						'pointer'  => $pointer,
-					)
-				);
-			}
-
-			$pointer = $this->process_scan_batch( $pointer, $batch_size, $total, $progress, $stats );
-
-			$finished = ( $pointer >= $total );
-
-			wp_send_json_success(
-				array(
-					'finished' => $finished,
-					'total'    => $total,
-					'pointer'  => $pointer,
-				)
-			);
-		}
-
-		if ( 'finish' === $step ) {
-			$this->finalize_scan_state();
-
-			wp_send_json_success();
-		}
-
-		wp_send_json_error( __( 'Invalid request.', 'kreativ-broken-image-finder' ) );
+		wp_send_json_success( $result );
 	}
 
 	/**
@@ -439,7 +381,7 @@ class Kreativ_Broken_Image_Finder {
 			<p role="status"><strong><?php echo esc_html( $notice['message'] ); ?></strong></p>
 		<?php endif; ?>
 		<p><?php echo esc_html( $is_template_mode ? __( 'Create a local title-card preview to repair or add a featured image. No AI or API key is used.', 'kreativ-broken-image-finder' ) : __( 'Create an AI artwork preview to repair or replace the featured image.', 'kreativ-broken-image-finder' ) ); ?></p>
-		<p><?php esc_html_e( 'Previews are stored in the Media Library and may be publicly accessible. Only published posts can be used.', 'kreativ-broken-image-finder' ); ?></p>
+		<p><?php esc_html_e( 'Previews may be publicly accessible. Discarding or regenerating keeps the old file in the Media Library so other uses are not broken. Only published posts can be used.', 'kreativ-broken-image-finder' ); ?></p>
 		<?php if ( ! $is_template_mode ) : ?>
 			<p><?php esc_html_e( 'Generating sends the post title, excerpt and up to 900 characters of content to the selected AI provider and may incur charges.', 'kreativ-broken-image-finder' ); ?></p>
 		<?php endif; ?>
@@ -481,6 +423,7 @@ class Kreativ_Broken_Image_Finder {
 		foreach ( array( 'generate', 'accept', 'discard' ) as $operation ) {
 			$action = 'kbif_' . $operation . '_feature_image';
 			printf( '<form id="kbif-%1$s-form" method="post" action="%2$s"><input type="hidden" name="action" value="%3$s" /><input type="hidden" name="post_id" value="%4$d" />', esc_attr( $operation ), esc_url( admin_url( 'admin-post.php' ) ), esc_attr( $action ), (int) $post->ID );
+			printf( '<input type="hidden" name="preview_id" value="%d" />', (int) get_post_meta( $post->ID, self::META_PENDING_IMAGE_ID, true ) );
 			wp_nonce_field( $action );
 			echo '</form>';
 		}
@@ -512,21 +455,31 @@ class Kreativ_Broken_Image_Finder {
 			wp_die( esc_html__( 'You are not allowed to edit this post.', 'kreativ-broken-image-finder' ) );
 		}
 
-		$pending_image_id = (int) get_post_meta( $post_id, self::META_PENDING_IMAGE_ID, true );
+		$pending_image_id = $this->get_current_preview( $post_id );
 		$valid_preview    = $pending_image_id && wp_attachment_is_image( $pending_image_id ) && wp_get_attachment_image( $pending_image_id, 'thumbnail' );
 		$result           = $valid_preview ? ( get_post_thumbnail_id( $post_id ) === $pending_image_id || set_post_thumbnail( $post_id, $pending_image_id ) ) : false;
 		if ( ! $result ) {
 			$result = new WP_Error( 'kbif_missing_preview', __( 'There is no pending preview to accept.', 'kreativ-broken-image-finder' ) );
 		} else {
-			delete_post_meta( $post_id, self::META_PENDING_IMAGE_ID );
-			$this->refresh_findings_for_post( $post_id );
+			delete_post_meta( $post_id, self::META_PENDING_IMAGE_ID, $pending_image_id );
+			$saved = $this->refresh_findings_for_post( $post_id );
+			if ( is_wp_error( $saved ) ) {
+				$result = new WP_Error( 'kbif_refresh', __( 'Featured image set, but the report could not be refreshed. Please recheck.', 'kreativ-broken-image-finder' ) );
+			}
 		}
 
 		$this->redirect_to_feature_post_editor( $post_id, $result, __( 'Preview accepted and set as featured image.', 'kreativ-broken-image-finder' ) );
 	}
 
+	/** Only act on the preview the administrator actually reviewed. */
+	private function get_current_preview( $post_id ) {
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Both callers verify the corresponding action nonce.
+		$expected = isset( $_POST['preview_id'] ) ? absint( $_POST['preview_id'] ) : 0;
+		return $expected === (int) get_post_meta( $post_id, self::META_PENDING_IMAGE_ID, true ) ? $expected : 0;
+	}
+
 	/**
-	 * Delete a pending replacement image.
+	 * Detach a pending preview without deleting a potentially shared file.
 	 */
 	public function handle_discard_feature_image() {
 		check_admin_referer( 'kbif_discard_feature_image' );
@@ -536,12 +489,10 @@ class Kreativ_Broken_Image_Finder {
 			wp_die( esc_html__( 'You are not allowed to edit this post.', 'kreativ-broken-image-finder' ) );
 		}
 
-		$pending_image_id = (int) get_post_meta( $post_id, self::META_PENDING_IMAGE_ID, true );
-		$result           = $pending_image_id ? wp_delete_attachment( $pending_image_id, true ) : false;
+		$pending_image_id = $this->get_current_preview( $post_id );
+		$result = $pending_image_id && delete_post_meta( $post_id, self::META_PENDING_IMAGE_ID, $pending_image_id );
 		if ( ! $result ) {
 			$result = new WP_Error( 'kbif_missing_preview', __( 'There is no pending preview to discard.', 'kreativ-broken-image-finder' ) );
-		} else {
-			delete_post_meta( $post_id, self::META_PENDING_IMAGE_ID );
 		}
 
 		$this->redirect_to_feature_post_editor( $post_id, $result, __( 'Pending preview discarded.', 'kreativ-broken-image-finder' ) );
@@ -571,25 +522,26 @@ class Kreativ_Broken_Image_Finder {
 			return new WP_Error( 'kbif_generation_locked', __( 'Feature image generation is already in progress for this post. Please wait before trying again.', 'kreativ-broken-image-finder' ) );
 		}
 
-		if ( $is_template_mode ) {
-			delete_post_meta( $post_id, self::META_LAST_PROMPT );
-			$attachment_id = $this->create_feature_template_attachment( $post, $settings );
-		} else {
-			$prompt = $this->build_feature_prompt( $post, $settings );
-			update_post_meta( $post_id, self::META_LAST_PROMPT, $prompt );
-			$image_bytes = $this->request_feature_image_from_wordpress_ai( $prompt );
-			$attachment_id = is_wp_error( $image_bytes ) ? $image_bytes : $this->create_feature_image_attachment( $image_bytes, $post_id, $post->post_title );
-		}
-
-		if ( is_wp_error( $attachment_id ) ) {
-			$this->unlock_feature_generation( $post_id );
+		try {
+			if ( $is_template_mode ) {
+				delete_post_meta( $post_id, self::META_LAST_PROMPT );
+				$attachment_id = $this->create_feature_template_attachment( $post, $settings );
+			} else {
+				$prompt = $this->build_feature_prompt( $post, $settings );
+				update_post_meta( $post_id, self::META_LAST_PROMPT, $prompt );
+				$image_bytes = $this->request_feature_image_from_wordpress_ai( $prompt );
+				$attachment_id = is_wp_error( $image_bytes ) ? $image_bytes : $this->create_feature_image_attachment( $image_bytes, $post_id, $post->post_title );
+			}
+			if ( is_wp_error( $attachment_id ) ) {
+				return $attachment_id;
+			}
+			if ( ! update_post_meta( $post_id, self::META_PENDING_IMAGE_ID, $attachment_id ) ) {
+				return new WP_Error( 'kbif_preview_save', __( 'The image is in the Media Library but could not be saved as the pending preview.', 'kreativ-broken-image-finder' ) );
+			}
 			return $attachment_id;
+		} finally {
+			$this->unlock_feature_generation( $post_id );
 		}
-
-		$this->replace_pending_feature_image( $post_id, $attachment_id );
-		$this->unlock_feature_generation( $post_id );
-
-		return $attachment_id;
 	}
 
 	/**
@@ -670,7 +622,20 @@ class Kreativ_Broken_Image_Finder {
 			$thumb_id  = get_post_thumbnail_id( $post_id );
 			$image_url = wp_get_attachment_image_url( $thumb_id, 'full' );
 
-			if ( $image_url ) {
+			if ( ! $image_url || ! wp_attachment_is_image( $thumb_id ) ) {
+				$broken_images++;
+				$items[] = array(
+					'post_id'     => $post_id,
+					'post_title'  => $post_title,
+					'post_type'   => $post_type,
+					'image_url'   => '',
+					'source'      => 'featured',
+					'field'       => '_thumbnail_id',
+					'status_code' => '',
+					/* translators: %d: media attachment ID. */
+					'error'       => sprintf( __( 'Cannot resolve featured image attachment #%d.', 'kreativ-broken-image-finder' ), $thumb_id ),
+				);
+			} else {
 				if ( ! $this->is_result_ignored( $post_id, $image_url ) ) {
 					$images_found++;
 
@@ -733,17 +698,18 @@ class Kreativ_Broken_Image_Finder {
 		$items         = array();
 		$images_found  = 0;
 		$broken_images = 0;
-		$image_urls    = $this->find_images_in_value( $value, $resolve_attachment_ids );
-
-		foreach ( $image_urls as $image_url ) {
-			if ( $this->is_result_ignored( $post_id, $image_url ) ) {
-				continue;
+		$remaining     = 10000;
+		$references    = $this->find_images_in_value( $value, $resolve_attachment_ids, 0, $remaining );
+		$image_urls    = array();
+		foreach ( $references as $reference ) {
+			$url = $this->normalize_image_url( $reference, $post_url );
+			if ( $url && ! $this->is_result_ignored( $post_id, $reference ) && ! $this->is_result_ignored( $post_id, $url ) ) {
+				$image_urls[ $url ] = true;
 			}
+		}
 
+		foreach ( array_keys( $image_urls ) as $image_url ) {
 			$images_found++;
-
-			usleep( 150000 );
-
 			$check = $this->check_image_url( $image_url, $post_url );
 
 			if ( ! $check['is_broken'] ) {
@@ -786,9 +752,17 @@ class Kreativ_Broken_Image_Finder {
 		$all_meta      = get_post_meta( $post_id );
 
 		foreach ( $all_meta as $meta_key => $meta_values ) {
-			// Featured images are checked separately with a more specific source.
-			if ( '_thumbnail_id' === $meta_key ) {
+			// Skip our own repair state; featured images have a separate check.
+			if ( '_thumbnail_id' === $meta_key || 0 === strpos( $meta_key, '_kbif_' ) ) {
 				continue;
+			}
+
+			$image_field = $this->is_image_field( $meta_key );
+			if ( isset( $all_meta[ '_' . $meta_key ][0] ) && 0 === strpos( $all_meta[ '_' . $meta_key ][0], 'field_' ) && function_exists( 'acf_get_field' ) ) {
+				$definition = acf_get_field( $all_meta[ '_' . $meta_key ][0] );
+				if ( isset( $definition['type'] ) ) {
+					$image_field = in_array( $definition['type'], array( 'image', 'gallery' ), true );
+				}
 			}
 
 			foreach ( (array) $meta_values as $meta_value ) {
@@ -800,7 +774,7 @@ class Kreativ_Broken_Image_Finder {
 					$meta_value,
 					'custom_field',
 					$meta_key,
-					true
+					$image_field
 				);
 
 				$items        = array_merge( $items, $field_scan['items'] );
@@ -862,6 +836,17 @@ class Kreativ_Broken_Image_Finder {
 				'url'   => $original_url,
 				'label' => __( 'Original file is missing', 'kreativ-broken-image-finder' ),
 			);
+		}
+
+		if ( ! empty( $metadata['original_image'] ) && function_exists( 'wp_get_original_image_path' ) && function_exists( 'wp_get_original_image_url' ) ) {
+			$unscaled = wp_get_original_image_path( $attachment_id );
+			if ( $unscaled && $unscaled !== $original_path ) {
+				$checks[] = array(
+					'path'  => $unscaled,
+					'url'   => wp_get_original_image_url( $attachment_id ),
+					'label' => __( 'Unscaled original file is missing', 'kreativ-broken-image-finder' ),
+				);
+			}
 		}
 
 		if ( ! empty( $metadata['file'] ) && ! empty( $metadata['sizes'] ) && is_array( $metadata['sizes'] ) ) {
@@ -932,10 +917,11 @@ class Kreativ_Broken_Image_Finder {
 
 		if ( preg_match_all( '/<(?:img|source)\b[^>]*>/i', $content, $matches ) ) {
 			foreach ( $matches[0] as $tag ) {
+				$is_source = 0 === stripos( $tag, '<source' );
 				foreach ( array( 'src', 'data-src', 'data-lazy-src', 'data-original', 'data-actualsrc', 'data-full-url' ) as $attribute ) {
 					$url = $this->get_tag_attribute( $tag, $attribute );
 
-					if ( $this->is_checkable_image_reference( $url ) ) {
+					if ( $this->is_checkable_image_reference( $url ) && ( ! $is_source || $this->is_probable_image_url( $url ) ) ) {
 						$urls[] = $url;
 					}
 				}
@@ -949,41 +935,72 @@ class Kreativ_Broken_Image_Finder {
 
 		if ( preg_match_all( '/url\(\s*([\'"]?)(.*?)\1\s*\)/i', $content, $matches ) ) {
 			foreach ( $matches[2] as $url ) {
-				if ( $this->is_checkable_image_reference( $url ) ) {
+				if ( $this->is_probable_image_url( $url ) || ( $this->is_checkable_image_reference( $url ) && ! pathinfo( (string) wp_parse_url( $url, PHP_URL_PATH ), PATHINFO_EXTENSION ) ) ) {
 					$urls[] = trim( $url );
 				}
 			}
 		}
 
-		$urls = array_values( array_unique( $urls ) );
+		if ( preg_match_all( '/(?<!\[)\[gallery\b([^\]]*)\]/i', $content, $galleries ) ) {
+			foreach ( $galleries[1] as $attributes ) {
+				$args = shortcode_parse_atts( $attributes );
+				$ids  = $args['ids'] ?? $args['include'] ?? '';
+				foreach ( wp_parse_id_list( $ids ) as $id ) {
+					$url = $id ? wp_get_attachment_image_url( $id, 'full' ) : false;
+					if ( $url ) {
+						$urls[] = $url;
+					}
+				}
+			}
+		}
 
-		return $urls;
+		return array_values( array_unique( $urls ) );
 	}
 
-	/**
-	 * Find image URLs in a custom field value, including nested ACF-style values.
-	 *
-	 * @param mixed $value Field value.
-	 * @param bool  $resolve_attachment_ids Whether numeric values may resolve to image attachments.
-	 * @param int   $depth Current recursion depth.
-	 * @return array
-	 */
-	private function find_images_in_value( $value, $resolve_attachment_ids = false, $depth = 0 ) {
-		$urls = array();
+	/** Numbers are only attachment candidates in image-related fields. */
+	private function is_image_field( $key ) {
+		return (bool) preg_match( '/(?:^|[_-])(?:images?|imgs?|gallery|galleries|photos?|pictures?|thumbnail|banner|cover|logo|avatar|background|attachment)(?:[_-]?(?:ids?|\d+))?$/i', $key );
+	}
 
-		if ( $depth > 8 || null === $value || is_bool( $value ) ) {
+	/** Bound decoding and traversal, including recursive serialized arrays. */
+	private function find_images_in_value( $value, $resolve_attachment_ids = false, $depth = 0, &$remaining = 10000 ) {
+		$urls = array();
+		if ( $depth > 12 || --$remaining < 0 || null === $value || is_bool( $value ) ) {
 			return $urls;
 		}
 
-		if ( is_array( $value ) || is_object( $value ) ) {
-			foreach ( (array) $value as $nested_value ) {
-				$urls = array_merge(
-					$urls,
-					$this->find_images_in_value( $nested_value, $resolve_attachment_ids, $depth + 1 )
-				);
+		if ( is_string( $value ) ) {
+			$value = trim( $value );
+			if ( 0 === strpos( $value, 'a:' ) && is_serialized( $value ) ) {
+				// Never instantiate objects from post metadata.
+				// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize,WordPress.PHP.NoSilencedErrors.Discouraged -- maybe_unserialize cannot disable object instantiation or limit depth.
+				$decoded = @unserialize( $value, array( 'allowed_classes' => false, 'max_depth' => 16 ) );
+				if ( is_array( $decoded ) ) {
+					$value = $decoded;
+				}
+			} elseif ( isset( $value[0] ) && ( '{' === $value[0] || '[' === $value[0] ) ) {
+				$decoded = json_decode( $value, true, 16 );
+				if ( is_array( $decoded ) ) {
+					$value = $decoded;
+				}
 			}
+		}
 
-			return array_values( array_unique( $urls ) );
+		if ( is_array( $value ) ) {
+			foreach ( $value as $key => $nested_value ) {
+				if ( $remaining <= 0 ) {
+					break;
+				}
+				$is_id = $this->is_image_field( $key ) || ( $resolve_attachment_ids && ( is_int( $key ) || in_array( strtolower( $key ), array( 'id', 'ids' ), true ) ) );
+				foreach ( $this->find_images_in_value( $nested_value, $is_id, $depth + 1, $remaining ) as $url ) {
+					$urls[ $url ] = true;
+				}
+			}
+			return array_keys( $urls );
+		}
+
+		if ( $resolve_attachment_ids && is_string( $value ) && preg_match( '/^\d+(?:\s*,\s*\d+)+$/D', $value ) ) {
+			return $this->find_images_in_value( explode( ',', $value ), true, $depth + 1, $remaining );
 		}
 
 		if ( $resolve_attachment_ids && is_numeric( $value ) && (int) $value > 0 && (string) (int) $value === (string) $value && wp_attachment_is_image( (int) $value ) ) {
@@ -1017,7 +1034,7 @@ class Kreativ_Broken_Image_Finder {
 			return false;
 		}
 
-		return (bool) preg_match( '/\.(?:avif|bmp|gif|ico|jpe?g|png|svg|webp)(?:[?#].*)?$/i', $value );
+		return ! preg_match( '/[\s<>"\']/', $value ) && (bool) preg_match( '/\.(?:avif|bmp|gif|ico|jpe?g|png|svg|webp)(?:[?#].*)?$/iD', $value );
 	}
 
 	/**
@@ -1056,12 +1073,20 @@ class Kreativ_Broken_Image_Finder {
 			return $urls;
 		}
 
-		foreach ( explode( ',', $srcset ) as $candidate ) {
-			$parts = preg_split( '/\s+/', trim( $candidate ) );
-			$url   = isset( $parts[0] ) ? trim( $parts[0] ) : '';
-
+		// A comma inside a URL (e.g. a CDN transformation) is not a separator.
+		$offset = 0;
+		while ( preg_match( '/\G[\s,]*([^\s,]\S*)/', $srcset, $match, 0, $offset ) ) {
+			$offset += strlen( $match[0] );
+			$url     = rtrim( $match[1], ',' );
 			if ( $this->is_checkable_image_reference( $url ) ) {
-				$urls[] = html_entity_decode( $url, ENT_QUOTES, get_bloginfo( 'charset' ) );
+				$urls[] = $url;
+			}
+			if ( $url === $match[1] ) {
+				$comma = strpos( $srcset, ',', $offset );
+				if ( false === $comma ) {
+					break;
+				}
+				$offset = $comma + 1;
 			}
 		}
 
@@ -1077,11 +1102,8 @@ class Kreativ_Broken_Image_Finder {
 	private function is_checkable_image_reference( $url ) {
 		$url = trim( (string) $url );
 
-		if ( '' === $url || 0 === strpos( $url, 'data:' ) || 0 === strpos( $url, '#' ) ) {
-			return false;
-		}
-
-		return true;
+		return '' !== $url && '#' !== $url[0] && ! preg_match( '/[\x00-\x1f<>]/', $url )
+			&& ( ! preg_match( '/^[a-z][a-z0-9+.-]*:/i', $url ) || preg_match( '#^https?://#i', $url ) );
 	}
 
 	/**
@@ -1103,30 +1125,34 @@ class Kreativ_Broken_Image_Finder {
 			return $result;
 		}
 
-		$cache = $this->get_url_check_cache();
-
-		if ( isset( $cache[ $url ] ) && is_array( $cache[ $url ] ) ) {
-			return $cache[ $url ];
+		if ( isset( $this->url_check_cache[ $url ] ) ) {
+			return $this->url_check_cache[ $url ];
 		}
 
-		$response = wp_remote_head( $url, $this->get_request_args() );
+		// Throttle actual requests, not repeated references to a cached image.
+		usleep( 150000 );
+		$response = wp_safe_remote_head( $url, $this->get_request_args() );
 
 		if ( $this->should_retry_with_get( $response ) ) {
-			$response = wp_remote_get( $url, $this->get_request_args() );
+			$response = wp_safe_remote_get( $url, $this->get_request_args() );
 		}
 
 		if ( is_wp_error( $response ) ) {
 			$result['is_broken']     = true;
 			$result['status_code']   = 0;
 			$result['error_message'] = $response->get_error_message();
-			$this->remember_url_check( $url, $result );
+			$this->url_check_cache[ $url ] = $result;
 			return $result;
 		}
 
 		$status_code             = wp_remote_retrieve_response_code( $response );
 		$result['status_code']   = (int) $status_code;
 
-		if ( $status_code >= 400 || $status_code < 200 ) {
+		$content_type = strtolower( trim( explode( ';', (string) wp_remote_retrieve_header( $response, 'content-type' ) )[0] ) );
+		if ( 204 === $status_code || ( 200 === $status_code && in_array( $content_type, array( 'text/html', 'application/xhtml+xml' ), true ) ) ) {
+			$result['is_broken'] = true;
+			$result['error_message'] = __( 'The server returned an empty response or an HTML page instead of an image.', 'kreativ-broken-image-finder' );
+		} elseif ( $status_code >= 400 || $status_code < 200 ) {
 			$result['is_broken']     = true;
 			$result['error_message'] = sprintf(
 				/* translators: %d: HTTP status code. */
@@ -1135,133 +1161,117 @@ class Kreativ_Broken_Image_Finder {
 			);
 		}
 
-		$this->remember_url_check( $url, $result );
+		$this->url_check_cache[ $url ] = $result;
 
 		return $result;
 	}
 
-	/**
-	 * Reset saved state for a new scan.
-	 *
-	 * @param int $batch_size Batch size.
-	 * @return int
-	 */
-	private function reset_scan_state( $batch_size ) {
-		$total = $this->count_scannable_items();
-
-		delete_option( self::OPTION_QUEUE );
-		delete_option( self::OPTION_URL_CACHE );
-
-		update_option(
-			self::OPTION_STATS,
-			array(
-				'total_posts'             => $total,
-				'total_images_found'      => 0,
-				'broken_images'           => 0,
-				'missing_featured_images' => 0,
-				'missing_attachment_files' => 0,
-				'scan_time'               => 0,
-			)
+	/** Read pre-1.3.3 reports until the first successful replacement. */
+	private function get_report() {
+		$report = get_option( self::OPTION_REPORT, false );
+		if ( false !== $report ) {
+			return $report;
+		}
+		return array(
+			'results' => get_option( self::OPTION_RESULTS, array() ),
+			'stats'   => get_option( self::OPTION_STATS, array() ),
 		);
-
-		update_option( self::OPTION_RESULTS, array() );
-		update_option(
-			self::OPTION_PROGRESS,
-			array(
-				'processed_posts' => 0,
-				'batch_size'      => max( 1, (int) $batch_size ),
-				'started_at'      => microtime( true ),
-			)
-		);
-
-		$this->url_check_cache       = array();
-		$this->url_check_cache_dirty = false;
-
-		return $total;
 	}
 
-	/**
-	 * Finalize a scan and clear temporary state.
-	 */
-	private function finalize_scan_state() {
-		$stats    = get_option( self::OPTION_STATS, array() );
-		$progress = get_option( self::OPTION_PROGRESS, array() );
-
-		if ( isset( $progress['started_at'] ) ) {
-			$stats['scan_time'] = round( microtime( true ) - $progress['started_at'], 2 );
-			update_option( self::OPTION_STATS, $stats );
+	/** Save rows and counts together. An unchanged option also returns false. */
+	private function save_report( $results, $stats ) {
+		$report = array( 'results' => $results, 'stats' => $stats );
+		if ( ! update_option( self::OPTION_REPORT, $report, false ) && get_option( self::OPTION_REPORT ) !== $report ) {
+			return new WP_Error( 'kbif_save', __( 'Could not save the report. Your previous report is unchanged.', 'kreativ-broken-image-finder' ) );
 		}
-
-		$this->flush_url_check_cache();
-
-		delete_option( self::OPTION_QUEUE );
-		delete_option( self::OPTION_PROGRESS );
-		delete_option( self::OPTION_URL_CACHE );
+		delete_option( self::OPTION_RESULTS );
+		delete_option( self::OPTION_STATS );
+		return true;
 	}
 
-	/**
-	 * Process one scan batch and persist progress.
-	 *
-	 * @param int   $pointer Current pointer.
-	 * @param int   $batch_size Batch size.
-	 * @param int   $total Total items in scan.
-	 * @param array $progress Progress payload.
-	 * @param array $stats Scan stats payload.
-	 * @return int
-	 */
-	private function process_scan_batch( $pointer, $batch_size, $total, $progress, $stats ) {
-		$posts         = $this->get_scan_batch_items( $pointer, $batch_size );
-		$batch_items   = array();
-		$delta_images  = 0;
-		$delta_broken  = 0;
-		$delta_missing = 0;
-		$delta_missing_files = 0;
-
-		$this->get_url_check_cache();
-
-		if ( empty( $posts ) ) {
-			return $total;
+	/** Serialize individual steps, not the lifetime of a browser tab. */
+	private function scan_step( $step, $id = '', $pointer = 0, $batch_size = 5 ) {
+		$lock = (int) get_option( self::OPTION_LOCK );
+		if ( $lock && $lock < time() - 600 ) {
+			delete_option( self::OPTION_LOCK );
 		}
-
-		foreach ( $posts as $post_id ) {
-			$post_type = get_post_type( $post_id );
-			$scan_data = ( 'attachment' === $post_type ) ? $this->scan_media_attachment( $post_id ) : $this->scan_single_post( $post_id );
-
-			$batch_items   = array_merge( $batch_items, $scan_data['items'] );
-			$delta_images  += $scan_data['images_found'];
-			$delta_broken  += $scan_data['broken_images'];
-			$delta_missing += $scan_data['missing_featured_images'];
-			$delta_missing_files += $scan_data['missing_attachment_files'];
+		if ( ! add_option( self::OPTION_LOCK, time(), '', false ) ) {
+			return new WP_Error( 'kbif_busy', __( 'A scan step is already running. Please wait and try again.', 'kreativ-broken-image-finder' ) );
 		}
+		try {
+			return $this->run_scan_step( $step, $id, $pointer, $batch_size );
+		} finally {
+			delete_option( self::OPTION_LOCK );
+		}
+	}
 
-		$pointer += count( $posts );
-
-		$existing_results = get_option( self::OPTION_RESULTS, array() );
-		update_option( self::OPTION_RESULTS, array_merge( $existing_results, $batch_items ) );
-
-		if ( empty( $stats ) ) {
-			$stats = array(
-				'total_posts'             => $total,
-				'total_images_found'      => 0,
-				'broken_images'           => 0,
-				'missing_featured_images' => 0,
-				'missing_attachment_files' => 0,
-				'scan_time'               => 0,
+	private function run_scan_step( $step, $id, $pointer, $batch_size ) {
+		if ( 'init' === $step ) {
+			$progress = array(
+				'id'         => wp_generate_uuid4(),
+				'pointer'    => 0,
+				'batch_size' => max( 1, (int) $batch_size ),
+				'started_at' => microtime( true ),
+				'results'    => array(),
+				'urls'       => array(),
+				'stats'      => array(
+					'total_posts'              => $this->count_scannable_items(),
+					'total_images_found'       => 0,
+					'broken_images'            => 0,
+					'missing_featured_images'  => 0,
+					'missing_attachment_files' => 0,
+					'scan_time'                => 0,
+				),
 			);
+			delete_option( self::OPTION_QUEUE );
+			delete_option( self::OPTION_URL_CACHE );
+		} else {
+			$progress = get_option( self::OPTION_PROGRESS, array() );
+			if ( ! isset( $progress['id'] ) || $id !== $progress['id'] || $pointer !== $progress['pointer'] ) {
+				return new WP_Error( 'kbif_stale', __( 'The scan changed or this batch was already processed. Start a new scan.', 'kreativ-broken-image-finder' ) );
+			}
+			$total = $progress['stats']['total_posts'];
+			if ( 'finish' === $step && $pointer === $total ) {
+				$progress['stats']['scan_time'] = round( microtime( true ) - $progress['started_at'], 2 );
+				$saved = $this->save_report( $progress['results'], $progress['stats'] );
+				if ( ! is_wp_error( $saved ) ) {
+					delete_option( self::OPTION_PROGRESS );
+				}
+				return $saved;
+			}
+			if ( 'process' !== $step || $pointer >= $total ) {
+				return new WP_Error( 'kbif_step', __( 'Invalid or incomplete scan.', 'kreativ-broken-image-finder' ) );
+			}
+			$posts = $this->get_scan_batch_items( $pointer, min( $progress['batch_size'], $total - $pointer ) );
+			if ( empty( $posts ) ) {
+				return new WP_Error( 'kbif_changed', __( 'The number of items changed. Please run the scan again.', 'kreativ-broken-image-finder' ) );
+			}
+			$this->url_check_cache = $progress['urls'];
+			unset( $progress['urls'] );
+			foreach ( $posts as $post_id ) {
+				$data = 'attachment' === get_post_type( $post_id ) ? $this->scan_media_attachment( $post_id ) : $this->scan_single_post( $post_id );
+				foreach ( $data['items'] as $row ) {
+					$progress['results'][] = $row;
+				}
+				$progress['stats']['total_images_found'] += $data['images_found'];
+				foreach ( array( 'broken_images', 'missing_featured_images', 'missing_attachment_files' ) as $counter ) {
+					$progress['stats'][ $counter ] += $data[ $counter ];
+				}
+			}
+			$progress['urls'] = $this->url_check_cache;
+			$this->url_check_cache = array();
+			$progress['pointer'] += count( $posts );
 		}
 
-		$stats['total_images_found']      += $delta_images;
-		$stats['broken_images']           += $delta_broken;
-		$stats['missing_featured_images'] += $delta_missing;
-		$stats['missing_attachment_files'] += $delta_missing_files;
-		update_option( self::OPTION_STATS, $stats );
-
-		$progress['processed_posts'] = $pointer;
-		update_option( self::OPTION_PROGRESS, $progress );
-
-		$this->flush_url_check_cache();
-
-		return $pointer;
+		if ( ! update_option( self::OPTION_PROGRESS, $progress, false ) ) {
+			return new WP_Error( 'kbif_progress', __( 'Could not save scan progress. Your previous report is unchanged.', 'kreativ-broken-image-finder' ) );
+		}
+		return array(
+			'id'       => $progress['id'],
+			'pointer'  => $progress['pointer'],
+			'total'    => $progress['stats']['total_posts'],
+			'finished' => $progress['pointer'] === $progress['stats']['total_posts'],
+		);
 	}
 
 	/**
@@ -1561,14 +1571,6 @@ class Kreativ_Broken_Image_Finder {
 		return implode( ' ', $parts );
 	}
 
-	private function replace_pending_feature_image( $post_id, $attachment_id ) {
-		$existing = (int) get_post_meta( $post_id, self::META_PENDING_IMAGE_ID, true );
-		if ( $existing && $existing !== $attachment_id ) {
-			wp_delete_attachment( $existing, true );
-		}
-		update_post_meta( $post_id, self::META_PENDING_IMAGE_ID, $attachment_id );
-	}
-
 	private function get_feature_post_id_from_request() {
 		// Each caller verifies its action nonce before reading the post ID.
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing
@@ -1615,7 +1617,9 @@ class Kreativ_Broken_Image_Finder {
 	}
 
 	private function refresh_findings_for_post( $post_id ) {
-		$results = get_option( self::OPTION_RESULTS, array() );
+		$this->url_check_cache = array();
+		$scan_data = 'attachment' === get_post_type( $post_id ) ? $this->scan_media_attachment( $post_id ) : $this->scan_single_post( $post_id );
+		$results = $this->get_report()['results'];
 		$results = array_values(
 			array_filter(
 				$results,
@@ -1624,16 +1628,8 @@ class Kreativ_Broken_Image_Finder {
 				}
 			)
 		);
-		$scan_data = $this->scan_single_post( $post_id );
-		$results   = array_merge( $results, $scan_data['items'] );
-		update_option( self::OPTION_RESULTS, $results );
-		if ( false !== get_option( self::OPTION_STATS, false ) ) {
-			$this->sync_result_counts_to_stats( $results );
-		}
+		return $this->sync_result_counts_to_stats( array_merge( $results, $scan_data['items'] ) );
 	}
-
-	/**
-	 * Determine whether a post type should be flagged for missing featured images.
 
 	/**
 	 * Determine whether a post type should be flagged for missing featured images.
@@ -1644,7 +1640,7 @@ class Kreativ_Broken_Image_Finder {
 	private function should_report_missing_featured_image( $post_type ) {
 		$settings = $this->get_settings();
 
-		if ( 'none' === $settings['missing_featured_mode'] ) {
+		if ( ! post_type_supports( $post_type, 'thumbnail' ) || 'none' === $settings['missing_featured_mode'] ) {
 			return false;
 		}
 
@@ -1754,67 +1750,17 @@ class Kreativ_Broken_Image_Finder {
 		return preg_replace( '/^www\./', '', strtolower( $host ) );
 	}
 
-	/**
-	 * Load the per-scan URL cache.
-	 *
-	 * @return array
-	 */
-	private function get_url_check_cache() {
-		if ( null === $this->url_check_cache ) {
-			$cache = get_option( self::OPTION_URL_CACHE, array() );
-			$this->url_check_cache = is_array( $cache ) ? $cache : array();
-		}
-
-		return $this->url_check_cache;
-	}
-
-	/**
-	 * Remember the check result for a URL in the active scan cache.
-	 *
-	 * @param string $url URL cache key.
-	 * @param array  $result Scan result.
-	 */
-	private function remember_url_check( $url, $result ) {
-		$this->get_url_check_cache();
-		$this->url_check_cache[ $url ] = $result;
-		$this->url_check_cache_dirty    = true;
-	}
-
-	/**
-	 * Persist the in-memory URL cache.
-	 */
-	private function flush_url_check_cache() {
-		if ( ! $this->url_check_cache_dirty || null === $this->url_check_cache ) {
-			return;
-		}
-
-		update_option( self::OPTION_URL_CACHE, $this->url_check_cache, false );
-		$this->url_check_cache_dirty = false;
-	}
-
-	/**
-	 * Run a full scan for WP-CLI.
-	 *
-	 * @param array $assoc_args Command arguments.
-	 * @return array
-	 */
+	/** Run the same verified scan steps in WP-CLI. */
 	public function run_cli_scan( $assoc_args = array() ) {
-		$batch_size = isset( $assoc_args['batch-size'] ) ? max( 1, (int) $assoc_args['batch-size'] ) : 20;
-		$total      = $this->reset_scan_state( $batch_size );
-		$pointer    = 0;
-
-		while ( $pointer < $total ) {
-			$progress = get_option( self::OPTION_PROGRESS, array() );
-			$stats    = get_option( self::OPTION_STATS, array() );
-			$pointer  = $this->process_scan_batch( $pointer, $batch_size, $total, $progress, $stats );
+		$state = $this->scan_step( 'init', '', 0, $assoc_args['batch-size'] ?? 20 );
+		while ( ! is_wp_error( $state ) && ! $state['finished'] ) {
+			$state = $this->scan_step( 'process', $state['id'], $state['pointer'] );
 		}
-
-		$this->finalize_scan_state();
-
-		return array(
-			'stats'   => get_option( self::OPTION_STATS, array() ),
-			'results' => get_option( self::OPTION_RESULTS, array() ),
-		);
+		if ( is_wp_error( $state ) ) {
+			return $state;
+		}
+		$saved = $this->scan_step( 'finish', $state['id'], $state['pointer'] );
+		return is_wp_error( $saved ) ? $saved : $this->get_report();
 	}
 
 	/**
@@ -1959,7 +1905,7 @@ class Kreativ_Broken_Image_Finder {
 	 * @return array
 	 */
 	private function get_filtered_results_from_request() {
-		$results = get_option( self::OPTION_RESULTS, array() );
+		$results = $this->get_report()['results'];
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$post_type_filter = isset( $_GET['kbif_post_type'] ) ? sanitize_text_field( wp_unslash( $_GET['kbif_post_type'] ) ) : '';
@@ -2000,7 +1946,7 @@ class Kreativ_Broken_Image_Finder {
 	 * @param array $results Saved results.
 	 */
 	private function sync_result_counts_to_stats( $results ) {
-		$stats = get_option( self::OPTION_STATS, array() );
+		$stats = $this->get_report()['stats'];
 
 		$stats['broken_images']            = 0;
 		$stats['missing_featured_images']  = 0;
@@ -2018,7 +1964,7 @@ class Kreativ_Broken_Image_Finder {
 			}
 		}
 
-		update_option( self::OPTION_STATS, $stats );
+		return $this->save_report( $results, $stats );
 	}
 
 	/**
@@ -2123,13 +2069,14 @@ class Kreativ_Broken_Image_Finder {
 	private function normalize_image_url( $url, $base_url = '' ) {
 		$url = trim( $url );
 
-		if ( '' === $url || 0 === strpos( $url, 'data:' ) ) {
+		if ( ! $this->is_checkable_image_reference( $url ) ) {
 			return '';
 		}
 
+		$url = explode( '#', $url, 2 )[0];
 		if ( 0 === strpos( $url, '//' ) ) {
-			$scheme = is_ssl() ? 'https:' : 'http:';
-			return $scheme . $url;
+			$scheme = wp_parse_url( $base_url, PHP_URL_SCHEME );
+			return ( $scheme ? $scheme : ( is_ssl() ? 'https' : 'http' ) ) . ':' . $url;
 		}
 
 		if ( preg_match( '#^https?://#i', $url ) ) {
@@ -2137,7 +2084,11 @@ class Kreativ_Broken_Image_Finder {
 		}
 
 		if ( 0 === strpos( $url, '/' ) ) {
-			return rtrim( home_url(), '/' ) . $url;
+			$parts = wp_parse_url( $base_url ? $base_url : home_url() );
+			if ( empty( $parts['scheme'] ) || empty( $parts['host'] ) ) {
+				return '';
+			}
+			return $parts['scheme'] . '://' . $parts['host'] . ( isset( $parts['port'] ) ? ':' . $parts['port'] : '' ) . $url;
 		}
 
 		if ( '' === $base_url || ! preg_match( '#^https?://#i', $base_url ) ) {
@@ -2225,8 +2176,9 @@ class Kreativ_Broken_Image_Finder {
 			return;
 		}
 
-		$results = get_option( self::OPTION_RESULTS, array() );
-		$has_scan = false !== get_option( self::OPTION_STATS, false );
+		$report   = $this->get_report();
+		$results  = $report['results'];
+		$has_scan = isset( $report['stats']['scan_time'] );
 		$finding_counts = array( 'missing_url' => 0, 'verify' => 0 );
 		foreach ( $results as $result ) {
 			$type = $this->get_finding_type( $result );
@@ -2235,8 +2187,8 @@ class Kreativ_Broken_Image_Finder {
 			}
 		}
 		$settings = $this->get_settings();
-		$stats   = get_option(
-			self::OPTION_STATS,
+		$stats   = wp_parse_args(
+			$report['stats'],
 			array(
 				'total_posts'             => 0,
 				'total_images_found'      => 0,
@@ -2294,7 +2246,7 @@ class Kreativ_Broken_Image_Finder {
 		<div class="wrap">
 			<h1><?php esc_html_e( 'Kreativ Broken Image Finder', 'kreativ-broken-image-finder' ); ?></h1>
 
-			<p><?php esc_html_e( 'Scan your posts, pages, custom post types and Media Library image files. The scan runs in the background in small chunks to avoid timeouts.', 'kreativ-broken-image-finder' ); ?></p>
+			<p><?php esc_html_e( 'Keep this tab open while the scan runs. The previous report stays available until the new scan finishes.', 'kreativ-broken-image-finder' ); ?></p>
 			<details class="kbif-guide" <?php echo $has_scan ? '' : 'open'; ?>>
 				<summary><?php esc_html_e( 'How to scan and fix findings', 'kreativ-broken-image-finder' ); ?></summary>
 				<ol>
@@ -2543,7 +2495,7 @@ class Kreativ_Broken_Image_Finder {
 				<select name="kbif_status">
 					<option value=""><?php esc_html_e( 'All Status Codes', 'kreativ-broken-image-finder' ); ?></option>
 					<?php foreach ( $distinct_status as $code ) : ?>
-						<option value="<?php echo esc_attr( $code ); ?>" <?php selected( intval( $status_filter ), intval( $code ) ); ?>>
+						<option value="<?php echo esc_attr( $code ); ?>" <?php selected( $status_filter, (string) $code ); ?>>
 							<?php echo esc_html( $code ); ?>
 						</option>
 					<?php endforeach; ?>
@@ -2610,7 +2562,7 @@ class Kreativ_Broken_Image_Finder {
 								<td><?php echo esc_html( $this->get_finding_label( $row ) ); ?></td>
 								<td>
 									<div class="kbif-actions">
-										<?php if ( 'attachment' !== $row['post_type'] && post_type_supports( $row['post_type'], 'thumbnail' ) ) : ?>
+										<?php if ( in_array( $row['source'], array( 'featured', 'missing_featured' ), true ) && post_type_supports( $row['post_type'], 'thumbnail' ) ) : ?>
 											<a class="button button-small" href="<?php echo esc_url( get_edit_post_link( (int) $row['post_id'] ) ); ?>">
 												<?php esc_html_e( 'Repair featured image', 'kreativ-broken-image-finder' ); ?>
 											</a>
@@ -2744,6 +2696,9 @@ if ( defined( 'WP_CLI' ) && WP_CLI && ! class_exists( 'Kreativ_Broken_Image_Find
 		 */
 		public function scan( $args, $assoc_args ) {
 			$result  = $this->plugin->run_cli_scan( $assoc_args );
+			if ( is_wp_error( $result ) ) {
+				\WP_CLI::error( $result->get_error_message() );
+			}
 			$stats   = isset( $result['stats'] ) ? $result['stats'] : array();
 			$results = isset( $result['results'] ) ? $result['results'] : array();
 

@@ -5,8 +5,9 @@ function add_action() {}
 function __( $value ) { return $value; }
 function get_option( $name, $default = false ) { return $default; }
 function is_wp_error( $value ) { return $value instanceof Test_Error; }
-function wp_remote_head( $url, $args ) { return $GLOBALS['head_response']; }
-function wp_remote_get( $url, $args ) { ++$GLOBALS['get_calls']; return $GLOBALS['get_response']; }
+function wp_safe_remote_head( $url, $args ) { return $GLOBALS['head_response']; }
+function wp_safe_remote_get( $url, $args ) { ++$GLOBALS['get_calls']; return $GLOBALS['get_response']; }
+function wp_remote_retrieve_header( $response, $header ) { return $response[$header] ?? ''; }
 function wp_remote_retrieve_response_code( $response ) { return $response['code']; }
 class Test_Error {
 	public function get_error_message() { return 'Connection timed out'; }
@@ -43,6 +44,9 @@ foreach ( $cases as $case ) {
 
 $responses = array(
 	array( array( 'code' => 200 ), null, false, 0 ),
+	array( array( 'code' => 200, 'content-type' => 'text/html; charset=UTF-8' ), null, true, 0 ),
+	array( array( 'code' => 200, 'content-type' => 'image/webp' ), null, false, 0 ),
+	array( array( 'code' => 204 ), null, true, 0 ),
 	array( array( 'code' => 404 ), null, true, 0 ),
 	array( array( 'code' => 403 ), array( 'code' => 200 ), false, 1 ),
 	array( array( 'code' => 403 ), array( 'code' => 403 ), true, 1 ),

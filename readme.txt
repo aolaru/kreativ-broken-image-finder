@@ -4,7 +4,7 @@ Tags: broken images, image scanner, custom fields, media library, 404
 Requires at least: 5.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.3.2
+Stable tag: 1.3.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -12,7 +12,7 @@ Find broken image URLs and missing Media Library files in WordPress content, exc
 
 == Description ==
 
-Find image issues visitors see, then jump straight to the affected content. Kreativ Broken Image Finder scans posts, pages and public custom post types in background batches and reports exactly where each issue was found.
+Find image issues visitors see, then jump straight to the affected content. Kreativ Broken Image Finder scans published posts, pages and public custom post types in batches and shows where each issue was found.
 
 * Scan post content, excerpts, custom fields and featured images
 * Find image URLs and Media Library image IDs in nested custom-field values, including ACF-style data
@@ -26,7 +26,7 @@ Scanning runs on your WordPress site with core APIs: no external service, tracki
 
 == Features ==
 
-* Scan posts, pages and public custom post types in background batches
+* Scan posts, pages and public custom post types in batches
 * Detect images in content, excerpts, custom fields, `srcset`, lazy-load attributes, `<source>` elements and CSS `url(...)` references
 * Check featured images and Media Library originals and generated sizes
 * Inspect nested custom-field values and attachment IDs
@@ -42,7 +42,7 @@ Scanning runs on your WordPress site with core APIs: no external service, tracki
 2. Activate **Kreativ Broken Image Finder**.
 3. Go to **Broken Image Finder** in the WordPress admin menu.
 4. Optionally configure the missing featured image rule and feature-image repair mode.
-5. Click **Run Full Scan** and wait for the results.
+5. Click **Run Full Scan** and keep the tab open. The previous report stays available until the new scan finishes.
 
 == Frequently Asked Questions ==
 
@@ -54,9 +54,13 @@ No. The plugin never changes content automatically. For featured-image findings,
 
 An administrator can open the affected item with the "Repair featured image" action. The editor sidebar includes a Feature Image Repair box. Local template mode is the default and uses PHP GD with FreeType, not AI. It creates a title card with the post title, optional excerpt, site label and configured colors. WordPress AI mode requires WordPress 7.0 or a compatible AI Client and a configured image-capable provider. Only public, password-free published posts can be used; previews are stored in the Media Library and may be publicly accessible.
 
+Discarding or regenerating a preview clears or replaces the pending selection but keeps the previous file in the Media Library. You can delete unused files there after checking they are not used elsewhere.
+
 = How does the plugin detect broken images? =
 
 It scans image references in post content, excerpts and custom fields, including lazy-load attributes, `srcset`, CSS URLs and nested custom-field values. It checks URLs using WordPress HTTP requests, with fallback handling for servers that do not respond properly to `HEAD`. It also checks featured image URLs and Media Library file integrity.
+
+The scanner reads HTML, direct image URLs, gallery shortcodes, serialized arrays and JSON. It treats numbers as attachment IDs only in image-related fields, including recognized ACF image and gallery fields. It does not render arbitrary shortcodes or execute page builders.
 
 = What do the finding labels mean? =
 
@@ -80,7 +84,7 @@ Image checks use WordPress core HTTP functions. Featured-image repair uses no ex
 
 = Will it slow down my site? =
 
-The scan runs only when manually triggered from the admin dashboard and does not affect front-end visitors. On very large sites, the scan may take longer, but it runs in small batches to avoid timeouts.
+Scans start manually from the dashboard or WP-CLI. They use server resources and make requests to image hosts. For large sites, run scans outside busy hours. Keep the dashboard tab open during a browser scan.
 
 == Screenshots ==
 
@@ -89,6 +93,9 @@ The scan runs only when manually triggered from the admin dashboard and does not
 3. Generate a local featured-image repair preview in the post editor.
 
 == Upgrade Notice ==
+
+= 1.3.3 =
+Improves nested custom-field detection, protects previous reports and shared previews, and hardens URL checks and CSV exports.
 
 = 1.3.2 =
 Prevents blank local title-card previews when the server cannot render the bundled font, and is tested with WordPress 7.2.
@@ -100,6 +107,13 @@ Adds preview-first featured-image repair with local and optional AI-generated im
 Adds expanded image detection, Media Library file checks, ignore rules, single-item recheck actions, and CSV export.
 
 == Changelog ==
+
+= 1.3.3 =
+* Read nested serialized arrays, JSON fields and gallery IDs. Reduce false matches in numeric fields, video sources, CSS and responsive images.
+* Report unresolved featured images, missing unscaled originals and HTML responses. Resolve relative URLs against the post.
+* Use safe HTTP requests and spreadsheet-safe CSV formatting. Recheck items without stale results.
+* Preserve completed reports until all scan batches are saved. Reject duplicate batches and stale scans.
+* Keep discarded and regenerated previews in the Media Library to avoid deleting shared images.
 
 = 1.3.2 =
 * Check actual FreeType font support before generating a local title-card preview.

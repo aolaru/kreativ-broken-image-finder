@@ -3,7 +3,7 @@ const vm = require('vm');
 const assert = require('assert');
 const script = fs.readFileSync('js/kbif-scan.js', 'utf8');
 
-function run(finishResponse, transportFailure) {
+function run(finishResponse, transportFailure, total = 0) {
     const elements = {};
     const requests = [];
     const window = { location: { href: 'https://example.test/admin?page=kbif' } };
@@ -17,7 +17,12 @@ function run(finishResponse, transportFailure) {
     }
     $.post = (url, data) => {
         requests.push(data.step);
-        const response = data.step === 'init' ? { success: true, data: { total: 0 } } : finishResponse;
+        if (data.step !== 'init') {
+            assert.strictEqual(data.scan_id, 'test-id');
+            assert.strictEqual(data.pointer, data.step === 'finish' ? total : 0);
+        }
+        const response = data.step === 'init' ? { success: true, data: { total, id: 'test-id' } } :
+            data.step === 'process' ? { success: true, data: { pointer: total, total, finished: true } } : finishResponse;
         const failed = data.step === 'finish' && transportFailure;
         return {
             done(callback) { if (!failed) callback(response); return this; },
@@ -32,6 +37,7 @@ function run(finishResponse, transportFailure) {
 let result = run({ success: true }, false);
 assert.deepStrictEqual(result.requests, ['init', 'finish']);
 assert.match(result.window.location.href, /kbif_scanned=1/);
+assert.deepStrictEqual(run({ success: true }, false, 3).requests, ['init', 'process', 'finish']);
 for (const failure of [run({ success: false }, false), run(null, true)]) {
     assert.doesNotMatch(failure.window.location.href, /kbif_scanned=1/);
     assert.match(failure.elements['#kbif-progress-text'].value, /Could not save/);

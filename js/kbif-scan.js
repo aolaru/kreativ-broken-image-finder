@@ -2,6 +2,7 @@ jQuery(function ($) {
     let running = false;
     let total = 0;
     let pointer = 0;
+    let scanId = '';
 
     $('#kbif-start-scan').on('click', function (e) {
         e.preventDefault();
@@ -30,6 +31,7 @@ jQuery(function ($) {
                 return;
             }
 
+            scanId = response.data.id;
             total = response.data.total || 0;
             pointer = 0;
 
@@ -49,6 +51,7 @@ jQuery(function ($) {
         $.post(KBIF_Ajax.ajax_url, {
             action: 'kbif_scan_step',
             step: 'process',
+            scan_id: scanId,
             pointer: pointer,
             nonce: KBIF_Ajax.nonce
         }).done(function (response) {
@@ -89,6 +92,8 @@ jQuery(function ($) {
         $.post(KBIF_Ajax.ajax_url, {
             action: 'kbif_scan_step',
             step: 'finish',
+            scan_id: scanId,
+            pointer: pointer,
             nonce: KBIF_Ajax.nonce
         }).done(function (response) {
             if (!response || !response.success) {
